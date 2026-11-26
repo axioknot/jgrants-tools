@@ -1,0 +1,7 @@
+__pycache__/
+subsidies_*.json
+details_*.json
+runs.jsonl
+jgrants_summary.csv
+jgrants_report.html
+jgrants_notify.txt

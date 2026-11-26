@@ -1,0 +1,11 @@
+{
+  "name": "jgrants-tools",
+  "version": "0.1.0",
+  "description": "jGrants 補助金情報取得API（デジタル庁）で国・自治体の補助金情報を取得し、締切が近い順に集計、可視化と通知文を作る",
+  "datasets_out": ["jgrants_subsidies"],
+  "steps": {
+    "collect": "python3 jgrants_collect.py {ax}/data/sources/jgrants",
+    "analyze": "python3 jgrants_aggregate.py {ax}/data/sources/jgrants {ax}/derived/jgrants_summary.csv",
+    "report": "python3 jgrants_report.py {ax}/derived/jgrants_summary.csv {ax}/derived/jgrants_report.html {ax}/derived/jgrants_notify.txt"
+  }
+}
