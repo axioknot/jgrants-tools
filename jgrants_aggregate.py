@@ -14,6 +14,14 @@ details_YYYYMMDD.json があれば詳細（業種・利用目的・補助率・�
 並び: 受付中（締切が近い順、締切なしは最後）→ 募集開始前（開始が
 近い順）→ 受付終了（締切が新しい順）。
 
+アラート区分の列:
+  alert_deadline_7d: 受付中で締切まで7日以内なら "1"
+  newly_opened: 新規に受付開始したものなら "1"。判定は前回
+  スナップショット（一覧ファイルの日付が今回と異なる最新のも
+  の）との比較で、前回は受付中でなかったものを受付開始とみなす。
+  前回スナップショットが無い場合は、受付開始日が直近7日以内
+  のもので代用する。
+
 使い方: python3 jgrants_aggregate.py 入力ディレクトリ 出力.csv
 出典：J グランツ
 """
@@ -56,6 +64,17 @@ def main(src_dir, dst):
     if os.path.exists(detail_path):
         with open(detail_path, encoding="utf-8") as f:
             details = json.load(f)
+
+    # 新規受付開始の判定用に、前回スナップショット（今回と日付が
+    # 異なる最新の一覧）の受付中ID集合を読む。無ければ開始日で代用。
+    prev_accepting = None
+    for path in reversed(files):
+        m2 = re.search(r"(\d{8})", os.path.basename(path))
+        if m2 and m2.group(1) != stamp:
+            with open(path, encoding="utf-8") as f:
+                prev_items = json.load(f)
+            prev_accepting = {r.get("id") for r in prev_items if r.get("_accepting")}
+            break
 
     today = datetime.now(JST).date()
     now_dt = datetime.now(timezone.utc)
@@ -102,6 +121,13 @@ def main(src_dir, dst):
         else:
             status = "不明"
         days_left = (end - today).days if (status == "受付中" and end) else ""
+        alert_7d = "1" if (status == "受付中" and days_left != "" and days_left <= 7) else ""
+        if status != "受付中":
+            newly = ""
+        elif prev_accepting is not None:
+            newly = "" if r.get("id") in prev_accepting else "1"
+        else:
+            newly = "1" if (start and 0 <= (today - start).days <= 7) else ""
         rows.append({
             "id": r.get("id", ""),
             "title": r.get("title", ""),
@@ -118,6 +144,8 @@ def main(src_dir, dst):
             "industry": d.get("industry", ""),
             "use_purpose": d.get("use_purpose", ""),
             "detail_page_url": d.get("front_subsidy_detail_page_url", ""),
+            "alert_deadline_7d": alert_7d,
+            "newly_opened": newly,
             "_end": end, "_start": start,
         })
 
@@ -136,7 +164,8 @@ def main(src_dir, dst):
     cols = ["id", "title", "institution_name", "status", "current_round", "acceptance_start_date",
             "acceptance_end_date", "days_left", "target_area_search",
             "target_number_of_employees", "subsidy_max_limit", "subsidy_rate",
-            "industry", "use_purpose", "detail_page_url"]
+            "industry", "use_purpose", "detail_page_url",
+            "alert_deadline_7d", "newly_opened"]
     with open(dst, "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
@@ -145,8 +174,11 @@ def main(src_dir, dst):
     counts = {}
     for row in rows:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
+    n_alert = sum(1 for row in rows if row["alert_deadline_7d"] == "1")
+    n_newly = sum(1 for row in rows if row["newly_opened"] == "1")
     print(f"source: {os.path.basename(list_path)}, records: {len(rows)}, "
-          f"details joined: {len(details)}, status: {counts} -> {dst}")
+          f"details joined: {len(details)}, status: {counts}, "
+          f"alert_deadline_7d: {n_alert}, newly_opened: {n_newly} -> {dst}")
 
 
 if __name__ == "__main__":

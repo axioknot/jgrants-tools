@@ -4,7 +4,9 @@
 補助金は募集締切に時間価値があるため、受付中のうち締切が近いもの
 （残り30日以内）を前面に出す。HTMLは締切間近の一覧表と、受付中の
 残り日数の分布（棒グラフ）で構成する。通知文は、受付中の件数と
-締切が近い上位5件を示す。
+締切が近い上位5件に加え、締切まで7日以内の件数と上位の名前、
+新規に受付開始したものの件数と上位の名前を示す（集計CSVの
+alert_deadline_7d / newly_opened 区分に基づく）。
 
 利用規約（jGrants Web-API 利用規約 第5条）に従い、出典と加工の
 明示をHTML末尾と通知文に入れる。国が作成したかのような表現はしない。
@@ -67,7 +69,7 @@ def svg_bars(counts):
     top = max(counts.values()) if counts else 1
     bw = (w - pad * 2) / len(BUCKETS)
     parts = ['<svg viewBox="0 0 %d %d" xmlns="http://www.w3.org/2000/svg" role="img">' % (w, h)]
-    parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#B9B6AB"/>' % (pad, h - pad, w - pad, h - pad))
+    parts.append('<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="#8A877C"/>' % (pad, h - pad, w - pad, h - pad))
     for i, b in enumerate(BUCKETS):
         v = counts.get(b, 0)
         x = pad + i * bw
@@ -139,8 +141,18 @@ def main(src, html_out, notify_out):
 
     lines = ["【補助金・締切間近まとめ】",
              "集計日: %s" % today,
-             "受付中: %s件（うち締切まで30日以内: %s件）" % (format(len(accepting), ","), format(len(urgent), ",")),
-             "締切が近い順:"]
+             "受付中: %s件（うち締切まで30日以内: %s件）" % (format(len(accepting), ","), format(len(urgent), ","))]
+    within7 = sorted([r for r in accepting if r.get("alert_deadline_7d") == "1"],
+                     key=lambda r: (r["days_left"] is None, r["days_left"] or 0, r["title"]))
+    lines.append("締切まで7日以内: %s件" % format(len(within7), ","))
+    for r in within7[:3]:
+        lines.append("・%s（残り%s日）／上限 %s" % (r["title"], r["days_left"], man_yen(r["subsidy_max_limit"])))
+    newly = sorted([r for r in accepting if r.get("newly_opened") == "1"],
+                   key=lambda r: (r["acceptance_start_date"], r["title"]), reverse=True)
+    lines.append("新規受付開始: %s件" % format(len(newly), ","))
+    for r in newly[:3]:
+        lines.append("・%s（%s開始）／上限 %s" % (r["title"], r["acceptance_start_date"], man_yen(r["subsidy_max_limit"])))
+    lines.append("締切が近い順:")
     for r in urgent[:5]:
         lines.append("・%s（残り%s日） %s／上限 %s" % (
             r["acceptance_end_date"], r["days_left"], r["title"], man_yen(r["subsidy_max_limit"])))
@@ -157,12 +169,12 @@ def main(src, html_out, notify_out):
         title_cell = html.escape(r["title"])
         if r.get("current_round"):
             title_cell += "（%s）" % html.escape(r["current_round"])
-        trs.append("<tr><td>%s</td><td>%s日</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        trs.append("<tr><td>%s</td><td>%s日</td><td class=\"txt\">%s</td><td>%s</td><td class=\"txt\">%s</td></tr>" % (
             html.escape(r["acceptance_end_date"]), r["days_left"],
             title_cell, man_yen(r["subsidy_max_limit"]),
             html.escape(r["target_area_search"])))
     table = ('<div class="table-wrap"><table class="data"><thead><tr>'
-             "<th>募集締切</th><th>残り</th><th>補助金名</th><th>補助上限額</th><th>対象地域</th>"
+             "<th>募集締切</th><th>残り</th><th class=\"txt\">補助金名</th><th>補助上限額</th><th class=\"txt\">対象地域</th>"
              "</tr></thead><tbody>%s</tbody></table></div>" % "".join(trs))
     if not urgent:
         table = "<p>締切まで30日以内の補助金はありません。</p>"
